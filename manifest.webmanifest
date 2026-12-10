@@ -1,0 +1,11 @@
+{
+  "name": "Klaire’s Korean",
+  "short_name": "Klaire’s Korean",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "icons": [
+    { "src": "./apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "./book.svg?v=2", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
