@@ -5,7 +5,7 @@ import { GRAMMAR_GUIDES, renderGrammarGuide } from './grammar-guide.js';
 import { YONSEI_BOOKS } from './yonsei-vocabulary.js';
 import { icon } from './icons.js';
 
-export const TITLE = '韩语学习笔记';
+export const TITLE = 'Klaire’s Korean';
 export const LABELS = {
   home: '首页', words: '单词', phrases: '短语', grammar: '语法', settings: '设置',
   letters: '韩文字母与发音', focus: '我的语法复习重点', stuck: '最近卡住的', trash: '回收站',
