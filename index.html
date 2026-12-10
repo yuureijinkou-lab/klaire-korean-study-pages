@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f0f4eb">
+  <meta name="description" content="韩语学习笔记，包含单词、短语、语法、韩文字母与发音。">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self' https://xuzekwjaymklaeftcwnj.supabase.co; media-src 'self'; style-src 'self'; img-src 'self' data:">
+  <title>韩语学习笔记</title>
+  <link rel="icon" href="./book.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">跳到学习内容</a>
+  <div id="app">
+    <main id="main"><p role="status">正在打开韩语学习笔记。</p></main>
+  </div>
+  <noscript>请启用 JavaScript 后重新打开学习笔记。</noscript>
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <input type="file" id="backup-file" accept=".json,application/json" hidden>
+  <script src="./supabase.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
