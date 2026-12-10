@@ -6,7 +6,7 @@ import { BrowserRepository } from './repository.js';
 import { createAccount, importGuestRecords } from './cloud.js';
 import { KoreanSpeech, pronunciationUrl } from './speech.js';
 import { icon } from './icons.js';
-import * as views from './views.js';
+import * as views from './views.js?v=brand-title-1';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
