@@ -1,4 +1,4 @@
-import { filterEntries, practicePlan, recentlyStuck, reviewKey, reviewProgress, stats, RATINGS, NEW_CARD_OPTIONS } from './core.js';
+import { createPracticePlanner, filterEntries, practicePlan, recentlyStuck, reviewKey, reviewProgress, stats, RATINGS, NEW_CARD_OPTIONS } from './core.js?v=library-search-1';
 import { CODA_EXAMPLES, LETTER_GROUPS, SOURCES } from './data.js';
 import { GRAMMAR_DETAILS, GRAMMAR_LEVELS, GRAMMAR_TOPICS } from './grammar-curriculum.js';
 import { GRAMMAR_GUIDES, renderGrammarGuide } from './grammar-guide.js';
@@ -84,7 +84,8 @@ export function home(state) {
     ['今日拼写', counts.spellingToday, ' 次', 'keyboard'],
   ];
   const stuck = recentlyStuck(state);
-  const plans = REVIEW_MODULES.map(module => [module, practicePlan(state, { module, now, home: true })]);
+  const planFor = createPracticePlanner(state, now);
+  const plans = REVIEW_MODULES.map(module => [module, planFor({ module, home: true })]);
   const due = plans.some(([, plan]) => plan.due.length);
   return `<section class="review-panel" aria-labelledby="review-title">
     <div class="section-title"><h1 id="review-title">今日学习</h1></div>
@@ -171,12 +172,11 @@ export function practiceScope(filters, group) {
     statuses[filters.status], filters.favorite && '只看收藏'].filter(Boolean).join(' · ');
 }
 
-export function libraryReviewControls(state, module, entries, filters) {
-  const plan = practicePlan(state, { module, ids: entries.map(entry => entry.id) });
+function libraryReviewControls(plan, module, hasEntries, filters) {
   const scope = practiceScope(filters);
   return `${scope ? `<p class="practice-scope">练习范围：${escape(scope)}</p>` : ''}
     ${reviewControls(plan, 'library-practice', { module })}
-    ${module === 'words' ? button('拼写练习', { action: 'spelling', glyph: 'keyboard', enabled: entries.length }) : ''}`;
+    ${module === 'words' ? button('拼写练习', { action: 'spelling', glyph: 'keyboard', enabled: hasEntries }) : ''}`;
 }
 
 function groupByCategory(entries) {
@@ -199,12 +199,11 @@ function catalogRow(entry, grammar) {
   </li>`;
 }
 
-export function libraryResults(state, module, entries, filters) {
+function libraryResults(planFor, module, entries, filters, matching) {
   if (!entries.length) return '<p class="empty card">没有找到词卡。可以调整搜索词或筛选条件。</p>';
   const groups = groupByCategory(entries);
   const grammar = module === 'grammar';
-  const matching = Boolean(practiceScope({ ...filters, book: '' }));
-  const preferred = grammar ? GRAMMAR_TOPICS : [];
+  const preferred = grammar && !filters.query?.trim() ? GRAMMAR_TOPICS : [];
   const extras = [...groups.keys()].filter(name => !preferred.some(topic => topic.name === name));
   const topics = [...preferred, ...extras.map((name, index) => ({ id: 'extra-' + index, name }))];
   return topics.map(topic => {
@@ -212,7 +211,7 @@ export function libraryResults(state, module, entries, filters) {
     if (!rows?.length) return '';
     const open = filters.groups?.get(topic.name) ?? matching;
     const id = 'category-rows-' + topic.id;
-    const plan = open ? practicePlan(state, { module, ids: rows.map(entry => entry.id) }) : null;
+    const plan = open ? planFor({ module, ids: rows.map(entry => entry.id) }) : null;
     return `<section class="catalog-group grammar-catalog-group card">
       <h2><button type="button" class="grammar-group-toggle" data-action="catalog-group" data-category="${escape(topic.name)}"
         aria-expanded="${open}" aria-controls="${id}"><strong>${escape(topic.name)}</strong><span>${rows.length} 张</span>${icon('chevron')}</button></h2>
@@ -223,6 +222,21 @@ export function libraryResults(state, module, entries, filters) {
       </div>
     </section>`;
   }).join('');
+}
+
+export function libraryContent(state, module, filters) {
+  const now = Date.now();
+  const entries = filterEntries(state, module, filters, now);
+  const planFor = createPracticePlanner(state, now);
+  const plan = planFor({ module, ids: entries.map(entry => entry.id) });
+  const matching = Boolean(practiceScope({ ...filters, book: '' }));
+  return { count: entries.length, matching, controls: libraryReviewControls(plan, module, entries.length, filters),
+    results: libraryResults(planFor, module, entries, filters, matching) };
+}
+
+function librarySummary(content) {
+  return `<div class="library-summary"><p id="library-count" class="result-count" role="status">${content.count} 条</p>
+    <button class="library-reset" type="button" data-action="clear-library-filters"${content.matching ? '' : ' hidden'}>清除筛选</button></div>`;
 }
 
 function searchField(query, label = '搜索韩文、中文或例句') {
@@ -244,7 +258,7 @@ export function grammarFilterCount(filters) {
   return count ? ' · ' + count : '';
 }
 
-function grammarLibrary(state, filters, entries, all) {
+function grammarLibrary(filters, content, all) {
   const open = !!filters.visible;
   const categories = [...new Set([...GRAMMAR_TOPICS.map(topic => topic.name), ...all.map(entry => entry.category)])];
   return `<div class="grammar-heading"><h1>语法</h1><span class="grammar-level">${all.length} 张卡</span></div>
@@ -258,7 +272,6 @@ function grammarLibrary(state, filters, entries, all) {
     </section>
     <section class="library-tools grammar-library-tools" aria-labelledby="grammar-catalog-heading">
       <h2 id="grammar-catalog-heading">语法目录</h2>
-      <div class="library-practice" id="library-review-controls">${libraryReviewControls(state, 'grammar', entries, filters)}</div>
       <div class="filters grammar-search">${searchField(filters.query, '搜索句型、中文或例句')}
         <button type="button" class="btn" data-action="grammar-filters" aria-expanded="${open}" aria-controls="grammar-filter-fields">
           ${icon('settings')}<span>筛选<span id="grammar-filter-count">${grammarFilterCount(filters)}</span></span>
@@ -268,34 +281,37 @@ function grammarLibrary(state, filters, entries, all) {
         <label class="select-field"><span class="sr-only">难度</span><select data-filter="level">${option('', '全部难度', filters.level)}${GRAMMAR_LEVELS.map(level => option(level, level, filters.level)).join('')}</select></label>
         ${categoryField(categories, filters.category)}${commonFilters(filters)}
       </div>
+      <div class="library-practice" id="library-review-controls">${content.controls}</div>
     </section>
-    <p id="library-count" class="result-count" role="status" aria-live="polite">${entries.length} 条</p>
-    <div id="library-results" class="catalog">${libraryResults(state, 'grammar', entries, filters)}</div>`;
+    ${librarySummary(content)}
+    <div id="library-results" class="catalog">${content.results}</div>`;
 }
 
 export function library(state, module, filters) {
-  const entries = filterEntries(state, module, filters);
+  const content = libraryContent(state, module, filters);
   const all = filterEntries(state, module, { book: filters.book });
-  if (module === 'grammar') return grammarLibrary(state, filters, entries, all);
+  if (module === 'grammar') return grammarLibrary(filters, content, all);
   const books = module === 'words' ? `<div class="button-row" role="group" aria-label="词汇册">${[['', '全部词汇'], ...Object.entries(YONSEI_BOOKS)].map(([value, label]) => {
     const active = value === (filters.book ?? '');
     return button(label, { action: 'word-book', kind: active ? 'primary' : '', attrs: `data-filter="book" value="${value}" aria-pressed="${active}"` });
   }).join('')}</div>` : '';
   const categories = [...new Set(all.map(entry => entry.category))];
   return `${heading(LABELS[module])}
-  ${module === 'words' ? `<button type="button" class="reference-link" data-page="letters"><span class="module-icon">${icon('letters')}</span><span><strong>${LABELS.letters}</strong><small>元音、辅音和收音</small></span>${icon('chevron')}</button>` : ''}
   <section class="library-tools" aria-label="${LABELS[module]}操作">
+    ${searchField(filters.query)}
     ${books}
-    <div class="library-actions">
-      <div class="library-practice" id="library-review-controls">${libraryReviewControls(state, module, entries, filters)}</div>
-      ${module === 'words' ? `<div class="button-row">${button('添加单词', { action: 'add', glyph: 'plus' })}${button('批量导入', { action: 'import', glyph: 'upload' })}</div>` : ''}
-    </div>
     <div class="filters">
-      ${searchField(filters.query)}${categoryField(categories, filters.category, Boolean(filters.book))}${commonFilters(filters)}
+      ${categoryField(categories, filters.category, Boolean(filters.book))}${commonFilters(filters)}
     </div>
+    <div class="library-practice" id="library-review-controls">${content.controls}</div>
+    ${module === 'words' ? `<details class="word-tools">
+      <summary>单词工具</summary><div class="button-row">
+        ${button('添加单词', { action: 'add', glyph: 'plus' })}${button('批量导入', { action: 'import', glyph: 'upload' })}
+        ${button(LABELS.letters, { page: 'letters', glyph: 'letters' })}
+      </div></details>` : ''}
   </section>
-  <p id="library-count" class="result-count" role="status" aria-live="polite">${entries.length} 条</p>
-  <div id="library-results" class="catalog">${libraryResults(state, module, entries, filters)}</div>`;
+  ${librarySummary(content)}
+  <div id="library-results" class="catalog">${content.results}</div>`;
 }
 
 export function grammarGuide(state, view) {
@@ -439,10 +455,11 @@ export function spelling(entry, practice) {
 
 export function results(state, practice) {
   const spellingMode = practice.type === 'spelling';
+  const title = spellingMode ? '本轮拼写' : practice.mode === 'new' ? '本轮新卡' : LABELS.result;
   const groups = spellingMode
     ? [['拼写正确', practice.completed.filter(row => row.correct)], ['待加强', practice.completed.filter(row => !row.correct)]]
     : Object.entries(RATINGS).reverse().map(([rating, label]) => [label, practice.completed.filter(row => row.rating === rating)]);
-  return `<div class="practice">${heading(spellingMode ? '本轮拼写' : LABELS.result, true)}
+  return `<div class="practice">${heading(title, true)}${scopeLine(practice.scope)}
     <section class="card focus-card"><h2>已完成 ${practice.completed.length} 张</h2>
     ${groups.filter(([, rows]) => rows.length).map(([label, rows]) => `<div class="review-result-group"><h3>${label} · ${rows.length} 张</h3>
       <ul class="plain-list">${rows.map(row => {

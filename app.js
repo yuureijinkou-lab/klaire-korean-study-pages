@@ -1,12 +1,12 @@
 import {
   MODULES, checkSpelling, createState, exportBackup, filterEntries, practicePlan, newWordId,
   normalizeEntry, parseWordImport, partOfSpeech, prepareRestore, recentlyStuck, recordReview, recordSpelling, reviewKey, reviewProgress,
-} from './core.js';
+} from './core.js?v=library-search-1';
 import { BrowserRepository } from './repository.js';
 import { createAccount, importGuestRecords } from './cloud.js';
 import { KoreanSpeech, pronunciationUrl } from './speech.js';
 import { icon } from './icons.js';
-import * as views from './views.js?v=brand-title-1';
+import * as views from './views.js?v=library-search-1';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -188,10 +188,11 @@ function back() {
 
 function refreshLibrary() {
   const module = current.name;
-  const entries = selected(module);
-  document.querySelector('#library-review-controls').innerHTML = views.libraryReviewControls(state, module, entries, filters[module]);
-  document.querySelector('#library-results').innerHTML = views.libraryResults(state, module, entries, filters[module]);
-  document.querySelector('#library-count').textContent = entries.length + ' 条';
+  const content = views.libraryContent(state, module, filters[module]);
+  document.querySelector('#library-review-controls').innerHTML = content.controls;
+  document.querySelector('#library-results').innerHTML = content.results;
+  document.querySelector('#library-count').textContent = content.count + ' 条';
+  app.querySelector('[data-action="clear-library-filters"]').hidden = !content.matching;
   if (module === 'grammar') document.querySelector('#grammar-filter-count').textContent = views.grammarFilterCount(filters.grammar);
 }
 
@@ -216,6 +217,17 @@ function updateFilter(element) {
     return;
   }
   refreshLibrary();
+}
+
+function clearLibraryFilters() {
+  const scope = filters[current.name];
+  for (const control of app.querySelectorAll('input[data-filter], select[data-filter]')) {
+    if (control.type === 'checkbox') control.checked = scope[control.dataset.filter] = false;
+    else control.value = scope[control.dataset.filter] = '';
+  }
+  scope.groups.clear();
+  refreshLibrary();
+  app.querySelector('[data-filter="query"]').focus({ preventScroll: true });
 }
 
 function toggleDisclosure(button) {
@@ -549,6 +561,7 @@ function act(element) {
       break;
     }
     case 'word-book': updateFilter(element); break;
+    case 'clear-library-filters': clearLibraryFilters(); break;
     case 'grammar-filters': filters.grammar.visible = toggleDisclosure(element); break;
     case 'guide-view': chooseGuide(element, 'guide'); break;
     case 'guide-topic': chooseGuide(element, 'topic'); break;

@@ -106,7 +106,7 @@ export function recordSpelling(state, id, correct, now = Date.now()) {
 
 export function filterEntries(state, module, filters = {}, now = Date.now()) {
   const query = fold(filters.query ?? '');
-  return activeEntries(state).filter(entry => {
+  const candidates = activeEntries(state).filter(entry => {
     if (entry.module !== module || (filters.category && entry.category !== filters.category)) return false;
     if (filters.book && seedsById.get(entry.id)?.book !== filters.book) return false;
     const grammar = GRAMMAR_DETAILS[entry.id];
@@ -116,10 +116,29 @@ export function filterEntries(state, module, filters = {}, now = Date.now()) {
     if (filters.status === 'new' && progress) return false;
     if (filters.status === 'due' && (!progress || progress.dueAt > now)) return false;
     if (filters.status === 'learned' && !progress) return false;
-    const fields = [entry.ko, entry.zh, entry.category, entry.pos, entry.example, entry.exampleZh, entry.explanation, entry.notes, ...entry.related];
-    if (grammar) fields.push(grammar.level, grammar.pattern, grammar.tip);
-    return !query || fields.some(value => fold(value).includes(query));
+    return true;
   });
+  if (!query) return candidates;
+
+  // Korean lookups can omit spaces between words without changing their spelling.
+  const searchText = /^[\p{Script=Hangul}\s]+$/u.test(query) ? value => fold(value).replace(/\s/gu, '') : fold;
+  const needle = searchText(query);
+  return candidates.map(entry => ({ entry, rank: searchRank(entry, needle, searchText) }))
+    .filter(match => match.rank !== Infinity)
+    .sort((a, b) => a.rank - b.rank)
+    .map(match => match.entry);
+}
+
+function searchRank(entry, needle, searchText) {
+  const ko = searchText(entry.ko);
+  const zh = searchText(entry.zh);
+  if (ko === needle || zh === needle) return 0;
+  if (ko.startsWith(needle) || zh.startsWith(needle)) return 1;
+  if (ko.includes(needle) || zh.includes(needle)) return 2;
+  const fields = [entry.category, entry.pos, entry.example, entry.exampleZh, entry.explanation, entry.notes, ...entry.related];
+  const grammar = GRAMMAR_DETAILS[entry.id];
+  if (grammar) fields.push(grammar.level, grammar.pattern, grammar.tip);
+  return fields.some(value => searchText(value).includes(needle)) ? 3 : Infinity;
 }
 
 const commonWords = new Set(['물', '밥', '먹다', '마시다', '가다', '있다', '친구', '오늘', '어디', '지금']);
@@ -133,8 +152,32 @@ function beginnerPriority(entry) {
   return Number(!commonPhrases.has(entry.category));
 }
 
-export function practicePlan(state, { module, ids, now = Date.now(), home = false } = {}) {
+export function createPracticePlanner(state, now = Date.now()) {
   const byId = new Map(state.entries.map(entry => [entry.id, entry]));
+  const today = localDay(now);
+  const daily = state.settings.newPerDay === 'unlimited' ? Infinity : state.settings.newPerDay;
+  const remainingToday = Object.fromEntries(MODULES.map(kind => [kind, daily]));
+  if (Number.isFinite(daily)) {
+    const first = new Map();
+    for (const activity of state.activities) {
+      if (activity.type !== 'review' || !activity.isNew) continue;
+      const kind = byId.get(activity.itemId)?.module;
+      if (!kind) continue;
+      const key = kind + ':' + activity.key;
+      if (!first.has(key) || first.get(key).at > activity.at) first.set(key, { kind, at: activity.at });
+    }
+    for (const { kind, at } of first.values()) {
+      if (localDay(at) === today) remainingToday[kind]--;
+    }
+  }
+  return options => planPracticeScope(state, byId, remainingToday, now, options);
+}
+
+export function practicePlan(state, { now = Date.now(), ...options } = {}) {
+  return createPracticePlanner(state, now)(options);
+}
+
+function planPracticeScope(state, byId, remainingToday, now, { module, ids, home = false } = {}) {
   const scope = ids ? [...new Set(ids)].map(id => byId.get(id)) : state.entries;
   const due = [];
   const early = [];
@@ -155,20 +198,7 @@ export function practicePlan(state, { module, ids, now = Date.now(), home = fals
   early.sort((a, b) => dueAt(a) - dueAt(b));
   if (home) fresh.sort((a, b) => beginnerPriority(a) - beginnerPriority(b));
 
-  const today = localDay(now);
-  const daily = state.settings.newPerDay === 'unlimited' ? Infinity : state.settings.newPerDay;
-  const remaining = Object.fromEntries(MODULES.map(kind => [kind, daily]));
-  const first = new Map();
-  for (const activity of state.activities) {
-    if (activity.type !== 'review' || !activity.isNew) continue;
-    const kind = byId.get(activity.itemId)?.module;
-    if (!kind || (module && kind !== module)) continue;
-    const key = kind + ':' + activity.key;
-    if (!first.has(key) || first.get(key).at > activity.at) first.set(key, { kind, at: activity.at });
-  }
-  for (const { kind, at } of first.values()) {
-    if (localDay(at) === today) remaining[kind]--;
-  }
+  const remaining = { ...remainingToday };
   const newIds = [];
   for (const entry of fresh) {
     if (remaining[entry.module] <= 0) continue;

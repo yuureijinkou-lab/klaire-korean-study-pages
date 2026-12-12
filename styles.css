@@ -211,8 +211,7 @@ main { max-width: 1182px; margin: 0 auto; padding: 37px 36px 52px; outline: none
 .reference-link:hover { border-color: #81a68c; }
 .reference-link small { display: block; color: var(--muted); }
 .library-tools { display: grid; gap: 14px; padding: 16px; border: 1px solid #d9e6d9; border-radius: var(--radius); background: var(--sage); }
-.library-actions, .filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
-.library-actions { justify-content: space-between; }
+.filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
 .search-field {
   display: flex;
   flex: 1 1 245px;
@@ -241,7 +240,13 @@ select, .dialog-form input, .dialog-form textarea, .spelling-form input {
 .select-field { flex: 0 1 140px; min-width: 105px; }
 .check-field { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 580; min-height: 42px; white-space: nowrap; }
 .check-field input { accent-color: var(--green); width: 17px; height: 17px; }
-.result-count { margin: 13px 0 8px; color: var(--muted); font-size: 13px; }
+.library-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; min-height: 29px; }
+.result-count { color: var(--muted); font-size: 13px; }
+.library-reset, .word-tools summary { color: var(--green); font-size: 13px; font-weight: 600; }
+.library-reset { min-height: 38px; padding-inline: 6px; text-decoration: underline; text-underline-offset: 3px; }
+.word-tools { border-top: 1px solid var(--line); }
+.word-tools summary { cursor: pointer; padding: 8px 0 2px; }
+.word-tools[open] .button-row { margin-top: 8px; }
 .catalog { display: grid; gap: 12px; }
 .catalog-group { overflow: clip; }
 .catalog-group h2 { display: flex; gap: 9px; align-items: baseline; padding: 12px 16px; border-bottom: 1px solid #e8eee5; font-size: 16px; }
@@ -441,7 +446,7 @@ dialog::backdrop { background: #213b2e68; }
   .support-link strong { font-size: 13px; }
   .support-icon { width: 27px; height: 27px; }
   .library-tools { padding: 11px; }
-  .library-actions { gap: 7px; }
+  .library-practice > .btn { padding-inline: 8px; }
   .filters { gap: 7px 8px; }
   .search-field { flex-basis: 100%; }
   .select-field { flex: 1 1 calc(50% - 8px); min-width: 0; }
